@@ -75,12 +75,18 @@ export function useLogContent(): Log | undefined {
 }
 
 /** 作品頁的清單 */
+export interface Works {
+  items: WorkItem[];
+}
+
+export const normalizeWorks = (raw: WorksContent): Works => ({ items: raw.items ?? [] });
+
 export const worksContentQueryOptions = queryOptions({
   queryKey: ['pages', 'works'],
-  queryFn: async (): Promise<WorkItem[]> => {
+  queryFn: async (): Promise<Works> => {
     const res = await fetch(apiUrl('/api/pages/works'));
     if (!res.ok) throw new Error(`GET /api/pages/works ${res.status}`);
-    return ((await res.json()) as WorksContent).items ?? [];
+    return normalizeWorks((await res.json()) as WorksContent);
   },
   staleTime: 5 * 60 * 1000,
 });
@@ -127,7 +133,7 @@ export function useQaContent(): Qa {
 }
 
 export function useWorksContent(enabled = true): WorkItem[] {
-  return useQuery({ ...worksContentQueryOptions, enabled }).data ?? NO_WORKS;
+  return useQuery({ ...worksContentQueryOptions, enabled }).data?.items ?? NO_WORKS;
 }
 
 /** 頁面（無前綴的邏輯路徑）→ 它要先抓好的內容。頁面守門用。
