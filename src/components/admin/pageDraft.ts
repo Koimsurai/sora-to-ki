@@ -47,9 +47,10 @@ export function replaceAt<T>(list: T[], i: number, patch: Partial<T>): T[] {
 
 /**
  * 一頁的草稿：改過才有草稿，沒改過就是伺服器上的那份；存好或按「還原」就丟掉草稿。
+ * 草稿就是 PUT 的內容，一定是物件：`set` 用展開合併，陣列會被攤成 {0: …}，所以型別上擋掉。
  * 存是整份 PUT（後端整份覆蓋），存好的那份直接寫回查詢快取，前台開著的分頁也跟上
  */
-export function usePageDraft<T, K extends QueryKey>(
+export function usePageDraft<T extends object & { length?: never }, K extends QueryKey>(
   options: UseQueryOptions<T, Error, T, K> & { queryKey: K },
   url: string,
   normalize: (raw: unknown) => T,

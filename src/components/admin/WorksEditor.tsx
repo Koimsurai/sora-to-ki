@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { GithubReposResponse, WorkItem, WorkRepo, WorksContent, WorksResponse } from '@koimsurai/api-types';
 
-import { worksContentQueryOptions } from '@/data/pageContent';
+import { normalizeWorks, worksContentQueryOptions } from '@/data/pageContent';
 import { useSiteConfig } from '@/data/siteConfig';
 import { authHeaders } from '@/lib/authToken';
 import { at, useAdminT } from '@/i18n/admin-i18n';
@@ -58,18 +58,21 @@ export default function WorksEditor() {
   const page = usePageDraft(
     worksContentQueryOptions,
     '/api/admin/pages/works',
-    (raw) => (raw as WorksContent).items ?? [],
+    (raw) => normalizeWorks(raw as WorksContent),
     t('pageWorks.saved'),
     // 存之前把每一件最後量到的數字更新一次；抓不到的那幾件保留原本的
-    async (items) => {
+    async ({ items }) => {
       const live = await preview(items.map((w) => w.repo));
-      return items.map((w) => {
-        const r = live.find((x) => x.repo.toLowerCase() === w.repo.toLowerCase());
-        return r ? { ...w, snapshot: snapshotOf(r) } : w;
-      });
+      return {
+        items: items.map((w) => {
+          const r = live.find((x) => x.repo.toLowerCase() === w.repo.toLowerCase());
+          return r ? { ...w, snapshot: snapshotOf(r) } : w;
+        }),
+      };
     },
   );
-  const items = page.draft;
+  const items = page.draft?.items;
+  const setItems = (next: WorkItem[]) => page.set({ items: next });
   const repos = (items ?? []).map((w) => w.repo);
   const { data: live = [] } = useQuery({
     queryKey: ['admin', 'works-preview', repos.join(',')],
@@ -91,7 +94,7 @@ export default function WorksEditor() {
   const has = (repo: string) => items.some((w) => w.repo.toLowerCase() === repo.toLowerCase());
   const add = (repo: string) => {
     if (has(repo)) return;
-    page.set([...items, { repo, name: '', what: {}, snapshot: null }]);
+    setItems([...items, { repo, name: '', what: {}, snapshot: null }]);
   };
   const pasted = repoOf(paste);
 
@@ -162,7 +165,7 @@ export default function WorksEditor() {
                   <button
                     type="button"
                     className="adm-icon-btn"
-                    onClick={() => page.set([w, ...items.filter((_, k) => k !== i)])}
+                    onClick={() => setItems([w, ...items.filter((_, k) => k !== i)])}
                   >
                     {t('pageWorks.setOrigin')}
                   </button>
@@ -171,8 +174,8 @@ export default function WorksEditor() {
                   index={i}
                   length={items.length}
                   name={w.repo}
-                  onMove={(by) => page.set(move(items, i, by))}
-                  onRemove={() => page.set(items.filter((_, k) => k !== i))}
+                  onMove={(by) => setItems(move(items, i, by))}
+                  onRemove={() => setItems(items.filter((_, k) => k !== i))}
                 />
               </div>
             </div>
@@ -181,7 +184,7 @@ export default function WorksEditor() {
               <input
                 value={w.name}
                 placeholder={w.repo.split('/')[1]}
-                onChange={(e) => page.set(replaceAt(items, i, { name: e.target.value }))}
+                onChange={(e) => setItems(replaceAt(items, i, { name: e.target.value }))}
               />
             </label>
             <div className="adm-field">
@@ -190,7 +193,7 @@ export default function WorksEditor() {
                 lang={lang}
                 label={t('pageWorks.what')}
                 value={w.what}
-                onChange={(what) => page.set(replaceAt(items, i, { what }))}
+                onChange={(what) => setItems(replaceAt(items, i, { what }))}
               />
             </div>
           </div>
