@@ -74,6 +74,20 @@ export async function initErrorReporting(): Promise<void> {
 }
 
 /**
+ * 路由的錯誤邊界接住的例外。被 TanStack 的錯誤畫面（「Something went wrong!」）接住之後
+ * 不會再往外丟，全域的 onerror 看不到，不在這裡送就完全沒有紀錄。
+ * 帶上目前的路徑（不含 query）與 React 的元件堆疊，才知道是哪一頁、哪個元件
+ */
+export async function reportRouteError(error: unknown, componentStack?: string | null): Promise<void> {
+  if (!started) return;
+  const { captureException } = await import('@sentry/browser');
+  captureException(error, {
+    tags: { boundary: 'route', path: location.pathname },
+    extra: componentStack ? { componentStack } : {},
+  });
+}
+
+/**
  * 不是例外、但想知道發生過的事（例如星空的 GPU 掉了、自己重建）。同一個 message 會歸成同一個 issue，
  * 細節放 tags 與 extra。沒啟用上報（本機、爬蟲）時什麼都不做。tags 與 extra 不放任何個資
  */
