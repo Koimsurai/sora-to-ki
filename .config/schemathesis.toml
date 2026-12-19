@@ -57,6 +57,14 @@ enabled = false
 include-path-regex = "^/api/thoughts/[^/]+/react$"
 enabled = false
 
+# stateful 階段不故意多塞沒宣告的參數（其他畸形輸入照測）。
+# 多帶的查詢參數照 axum 的預設忽略，是刻意的；schemathesis 也有「只多帶查詢參數就不算」的內建豁免，
+# 但 4.36 在 stateful 階段會誤判：只要「曾經嘗試」弄壞路徑參數，即使最後被上一步拿到的合法 id
+# 蓋回去（`/api/posts/6`），仍當成路徑被弄壞、豁免不套用，於是 `GET /api/posts/6?=false` 回 200
+# 被報成 ST201。coverage 與 fuzzing 兩個階段的豁免是對的，那兩階段照常多塞
+[phases.stateful.generation]
+allow-extra-parameters = false
+
 [checks]
 # negative_data_rejection：畸形輸入該被擋，但「擋下」的合法形式不只 400。
 # 這個專案的端點多半照 Express 舊行為：查不到回 404、參數怪回 200 + 空結果。
