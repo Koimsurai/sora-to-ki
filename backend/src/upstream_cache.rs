@@ -105,6 +105,12 @@ fn ttl_ms(p: &CachePolicy) -> i64 {
 }
 
 pub async fn layer(State(policy): State<CachePolicy>, req: Request, next: Next) -> Response {
+    // `get(h).layer(…)` 會連這條路由的其他方法一起包進來，包括 axum 回 405 的那段。
+    // 不擋的話 GET 抓過一次之後，TRACE／POST 也會拿到快取的 200（Schemathesis 的 ST204）。
+    // HEAD 也不進快取：它的回應沒有 body，存進去會讓之後的 GET 拿到空的
+    if req.method() != axum::http::Method::GET {
+        return next.run(req).await;
+    }
     let key = req.uri().path_and_query().map_or_else(|| req.uri().path().to_string(), ToString::to_string);
     let fresh = |e: &Entry| now_ms() - e.fetched_at < ttl_ms(&policy);
 
@@ -202,6 +208,36 @@ mod tests {
         assert_eq!((tag.as_str(), body["call"].as_i64()), ("hit", Some(1)), "第二次要拿快取");
         call(&app, "/x/a?page=2").await;
         assert_eq!(up.calls.load(Ordering::SeqCst), 2, "query 不同是不同的 key");
+    }
+
+    #[tokio::test]
+    async fn 只有_get_進快取_其他方法照路由原本的回應() {
+        let (app, up, _) = app(60);
+        call(&app, "/x/a").await; // 先存一份
+        for method in [axum::http::Method::TRACE, axum::http::Method::POST, axum::http::Method::DELETE] {
+            let res = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method.clone())
+                        .uri("/x/a")
+                        .body(Body::empty())
+                        .expect("request"),
+                )
+                .await
+                .expect("oneshot");
+            assert_eq!(res.status(), StatusCode::METHOD_NOT_ALLOWED, "{method} 不該拿到快取的 200");
+            assert!(res.headers().get("x-upstream-cache").is_none(), "{method} 不該經過快取");
+        }
+        let res = app
+            .clone()
+            .oneshot(Request::head("/x/b").body(Body::empty()).expect("request"))
+            .await
+            .expect("oneshot");
+        assert_eq!(res.status(), StatusCode::OK);
+        let (_, tag, body) = call(&app, "/x/b").await;
+        assert_eq!((tag.as_str(), body["name"].as_str()), ("miss", Some("b")), "HEAD 沒有存一份空的進去");
+        assert_eq!(up.calls.load(Ordering::SeqCst), 3);
     }
 
     #[tokio::test]
