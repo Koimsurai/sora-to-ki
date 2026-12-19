@@ -94,6 +94,16 @@ export function canvasHost(): HTMLCanvasElement | null {
 
 const px = (v: string) => Number.parseFloat(v) || 0;
 
+/**
+ * 這個元素現在是不是由這張畫布管：畫布還在頁面上，而且元素最近的祖先 canvas 就是它。
+ * 不是的時候 updateElementGeometry／clearElementGeometry 會丟 InvalidStateError
+ * （Chrome 161 起連「元素已經拿掉」與「畫布已經拿掉」都會丟，158、159 不會）。
+ * 不在這張畫布底下的元素本來就沒有位置要設或清，跳過就好
+ */
+function owns(canvas: HTMLCanvasElement, el: Element): boolean {
+  return canvas.isConnected && el.parentElement?.closest('canvas') === canvas;
+}
+
 function describe(kind: LabelImage['kind'], i: number, el: HTMLElement, image: ElementImage): LabelImage {
   const style = getComputedStyle(el);
   if (kind === 'tag')
@@ -151,7 +161,8 @@ export function attachLabels(cardEls: HTMLElement[], tagEls: HTMLElement[]): () 
   canvas.requestPaint?.();
   return () => {
     canvas.removeEventListener('paint', send);
-    for (const { el } of all) canvas.clearElementGeometry?.(el);
+    // 離開首頁時字卡已經先從頁面拿掉、GPU 掉了重建時已經搬進新的畫布，清理才跑到這裡
+    for (const { el } of all) if (owns(canvas, el)) canvas.clearElementGeometry?.(el);
     if (cards === cardEls) cards = [];
     if (tags === tagEls) tags = [];
     lastShow = '';
@@ -176,7 +187,7 @@ export function applyLabelGeometry(geometry: LabelGeometry) {
     for (const [i, box] of boxes.entries()) {
       const el = els[i] as HTMLElement | undefined;
       // worker 的框晚一拍才到：換頁時卡片已經從畫布底下拿掉了，這時再設位置瀏覽器會丟 InvalidStateError
-      if (!el || el.parentElement?.closest('canvas') !== canvas) continue;
+      if (!el || !owns(canvas, el)) continue;
       if (box) canvas.updateElementGeometry?.(el, { canvasTransform: { a: 1, b: 0, c: 0, d: 1, e: box.x, f: box.y } });
       else canvas.clearElementGeometry?.(el);
     }

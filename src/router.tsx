@@ -16,10 +16,6 @@ export function getRouter() {
     context: { queryClient },
     scrollRestoration: true,
     defaultPreload: 'intent',
-    // 錯誤畫面接住的例外送去 GlitchTip（只在瀏覽器、有開上報時送；伺服器端 started 永遠是 false）
-    defaultOnCatch: (error, info) => {
-      void import('@/lib/errorReporting').then((m) => m.reportRouteError(error, info.componentStack));
-    },
   });
   // 接上 SSR dehydrate/hydrate + 提供 QueryClientProvider 給 React tree（不必手動包）。
   setupRouterSsrQueryIntegration({ router, queryClient });
