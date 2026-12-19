@@ -74,8 +74,8 @@ export async function initErrorReporting(): Promise<void> {
 }
 
 /**
- * 路由的錯誤邊界接住的例外。被 TanStack 的錯誤畫面（「Something went wrong!」）接住之後
- * 不會再往外丟，全域的 onerror 看不到，不在這裡送就完全沒有紀錄。
+ * 錯誤邊界接住的例外（client.tsx 的 onCaughtError）。被 TanStack 的錯誤畫面（「Something went wrong!」）
+ * 接住之後不會再往外丟，全域的 onerror 看不到，不在這裡送就完全沒有紀錄。
  * 帶上目前的路徑（不含 query）與 React 的元件堆疊，才知道是哪一頁、哪個元件
  */
 export async function reportRouteError(error: unknown, componentStack?: string | null): Promise<void> {
